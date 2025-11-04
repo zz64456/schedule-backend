@@ -25,6 +25,7 @@ class ScheduleRecord extends Model
     // 假別常數
     const LEAVE_TYPE_PERSONAL = 'personal'; // 事假
     const LEAVE_TYPE_SICK = 'sick';         // 病假
+    const LEAVE_TYPE_ANNUAL = 'annual';     // 年假
 
     /**
      * 取得班表記錄所屬的班表

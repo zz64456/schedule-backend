@@ -12,7 +12,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('schedule_records', function (Blueprint $table) {
-            $table->string('leave_type', 20)->nullable()->after('is_off')->comment('假別類型: personal=事假, sick=病假, null=一般休假');
+            $table->string('leave_type', 20)->nullable()->after('is_off')->comment('假別類型: personal=事假, sick=病假, hourly=補休, annual=年假, null=一般休假');
         });
     }
 
