@@ -50,6 +50,14 @@ class Schedule extends Model
     }
 
     /**
+     * 取得班表的所有公休日
+     */
+    public function holidays(): HasMany
+    {
+        return $this->hasMany(ScheduleHoliday::class);
+    }
+
+    /**
      * 確認班表
      */
     public function confirm(int $adminId): void

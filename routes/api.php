@@ -48,4 +48,7 @@ Route::prefix('schedules')->group(function () {
     Route::post('/{schedule}/confirm', [ScheduleController::class, 'confirm']);
     Route::post('/{schedule}/unconfirm', [ScheduleController::class, 'unconfirm']);
     Route::get('/{year}/{month}/export', [ScheduleController::class, 'export']);
+    // 公休日管理（管理員專用）
+    Route::post('/holidays', [ScheduleController::class, 'toggleHoliday']);
+    Route::get('/{year}/{month}/holidays', [ScheduleController::class, 'getHolidays']);
 });

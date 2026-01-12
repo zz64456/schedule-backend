@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\Employee;
 use App\Models\Schedule;
+use App\Models\ScheduleHoliday;
 use App\Models\ScheduleRecord;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,9 @@ class ScheduleController extends Controller
             ['is_confirmed' => false]
         );
 
+        // 載入公休日
+        $schedule->load('holidays');
+
         // 載入所有員工和他們的班表記錄
         $employees = Employee::where('is_active', true)
             ->with(['department', 'scheduleRecords' => function ($query) use ($schedule) {
@@ -38,6 +42,7 @@ class ScheduleController extends Controller
             'success' => true,
             'schedule' => $schedule,
             'employees' => $employees,
+            'holidays' => $schedule->holidays->pluck('day')->toArray(),
         ]);
     }
 
@@ -352,5 +357,114 @@ class ScheduleController extends Controller
         }
 
         return $spreadsheet;
+    }
+
+    /**
+     * 切換公休日標記（管理員專用）
+     */
+    public function toggleHoliday(Request $request): JsonResponse
+    {
+        // 驗證請求
+        $validated = $request->validate([
+            'schedule_id' => 'required|exists:schedules,id',
+            'day' => 'required|integer|min:1|max:31',
+            'name' => 'nullable|string|max:100',
+        ]);
+
+        // 權限檢查：僅管理員可操作
+        if (!session()->has('admin_id')) {
+            return response()->json([
+                'success' => false,
+                'message' => '需要管理員權限'
+            ], 403);
+        }
+
+        $schedule = Schedule::findOrFail($validated['schedule_id']);
+
+        // 檢查日期是否為週日
+        $westernYear = $schedule->year + 1911;
+        $date = new \DateTime("{$westernYear}-{$schedule->month}-{$validated['day']}");
+        $dayOfWeek = (int)$date->format('w'); // 0=Sunday
+
+        if ($dayOfWeek === 0) {
+            return response()->json([
+                'success' => false,
+                'message' => '週日已預設為公休日，無需額外標記'
+            ], 400);
+        }
+
+        // 檢查是否已存在
+        $holiday = ScheduleHoliday::where('schedule_id', $schedule->id)
+            ->where('day', $validated['day'])
+            ->first();
+
+        if ($holiday) {
+            // 取消標記
+            $holiday->delete();
+
+            // 記錄操作日誌
+            ActivityLog::record(
+                'holiday_removed',
+                'admin',
+                session('admin_id'),
+                null,
+                $schedule->id,
+                ['day' => $validated['day']]
+            );
+
+            return response()->json([
+                'success' => true,
+                'action' => 'removed',
+                'message' => '已取消公休日標記'
+            ]);
+        } else {
+            // 新增標記
+            $holiday = ScheduleHoliday::create([
+                'schedule_id' => $schedule->id,
+                'day' => $validated['day'],
+                'name' => $validated['name'] ?? null,
+            ]);
+
+            // 記錄操作日誌
+            ActivityLog::record(
+                'holiday_added',
+                'admin',
+                session('admin_id'),
+                null,
+                $schedule->id,
+                ['day' => $validated['day'], 'name' => $validated['name']]
+            );
+
+            return response()->json([
+                'success' => true,
+                'action' => 'added',
+                'holiday' => $holiday,
+                'message' => '已標記為公休日'
+            ]);
+        }
+    }
+
+    /**
+     * 取得指定年月的公休日列表
+     */
+    public function getHolidays(int $year, int $month): JsonResponse
+    {
+        $schedule = Schedule::where('year', $year)
+            ->where('month', $month)
+            ->first();
+
+        if (!$schedule) {
+            return response()->json([
+                'holidays' => []
+            ]);
+        }
+
+        $holidays = ScheduleHoliday::where('schedule_id', $schedule->id)
+            ->orderBy('day')
+            ->get();
+
+        return response()->json([
+            'holidays' => $holidays
+        ]);
     }
 }
