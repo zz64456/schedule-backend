@@ -56,7 +56,24 @@ class ScheduleController extends Controller
             'employee_id' => 'required|exists:employees,id',
             'day' => 'required|integer|min:1|max:31',
             'force_action' => 'nullable|in:add,remove',
-            'leave_type' => 'nullable|in:personal,sick,hourly,annual',
+            'leave_type' => [
+                'nullable',
+                'string',
+                'max:20',
+                function ($attribute, $value, $fail) {
+                    // 結合內建假別 + 啟用的自訂假別
+                    $allowedTypes = array_merge(
+                        ['personal', 'sick', 'hourly', 'annual'],
+                        \App\Models\LeaveType::where('is_active', true)
+                            ->pluck('code')
+                            ->toArray()
+                    );
+
+                    if (!in_array($value, $allowedTypes)) {
+                        $fail('無效的假別類型');
+                    }
+                },
+            ],
         ]);
 
         $schedule = Schedule::findOrFail($request->schedule_id);

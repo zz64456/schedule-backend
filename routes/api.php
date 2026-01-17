@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\LeaveTypeController;
 use App\Http\Controllers\ScheduleController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +40,13 @@ Route::prefix('employees')->group(function () {
 Route::prefix('departments')->group(function () {
     Route::post('/', [DepartmentController::class, 'store']);
     Route::delete('/{department}', [DepartmentController::class, 'destroy']);
+});
+
+// 自訂假別相關（管理員專用）
+Route::prefix('leave-types')->group(function () {
+    Route::get('/', [LeaveTypeController::class, 'index']);
+    Route::post('/', [LeaveTypeController::class, 'store']);
+    Route::delete('/{leaveType}', [LeaveTypeController::class, 'destroy']);
 });
 
 // 班表相關
