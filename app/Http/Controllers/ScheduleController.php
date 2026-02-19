@@ -101,39 +101,36 @@ class ScheduleController extends Controller
             ['is_off' => false]
         );
 
-        // 處理假別標記
-        if ($request->has('leave_type')) {
-            // 如果格子已有相同的假別，則清空（移除休假+假別）
+        // 根據操作模式處理
+        if ($request->has('force_action')) {
+            // 拖曳模式：強制設定狀態
+            $record->is_off = ($request->force_action === 'add');
+
+            if ($record->is_off && $request->has('leave_type')) {
+                // 拖曳 + 假別模式：設定假別
+                $record->leave_type = $request->leave_type;
+            } elseif (!$record->is_off) {
+                // 移除休假時清除假別
+                $record->leave_type = null;
+            }
+
+            $record->save();
+        } elseif ($request->has('leave_type')) {
+            // 假別點擊模式：切換假別
             if ($record->is_off && $record->leave_type === $request->leave_type) {
                 $record->is_off = false;
                 $record->leave_type = null;
             } else {
-                // 設定休假 + 假別（無論原本是否休假）
                 $record->is_off = true;
                 $record->leave_type = $request->leave_type;
             }
             $record->save();
         } else {
-            // 根據 force_action 參數決定操作
-            if ($request->has('force_action')) {
-                // 拖曳模式：強制設定狀態
-                $wasOff = $record->is_off;
-                $record->is_off = ($request->force_action === 'add');
-
-                // 如果從休假變成非休假，清除假別
-                if ($wasOff && !$record->is_off) {
-                    $record->leave_type = null;
-                }
-
-                $record->save();
-            } else {
-                // 點擊模式：切換休假狀態
-                if ($record->is_off) {
-                    // 如果要取消休假，也清除假別
-                    $record->leave_type = null;
-                }
-                $record->toggleOff();
+            // 一般點擊模式：切換休假狀態
+            if ($record->is_off) {
+                $record->leave_type = null;
             }
+            $record->toggleOff();
         }
 
         // 記錄操作日誌
@@ -153,6 +150,123 @@ class ScheduleController extends Controller
         return response()->json([
             'success' => true,
             'record' => $record,
+        ]);
+    }
+
+    /**
+     * 批次更新班表記錄（多選員工 × 多天）
+     */
+    public function batchUpdateRecords(Request $request): JsonResponse
+    {
+        $request->validate([
+            'schedule_id' => 'required|exists:schedules,id',
+            'employee_ids' => 'required|array|min:1',
+            'employee_ids.*' => 'exists:employees,id',
+            'days' => 'required|array|min:1',
+            'days.*' => 'integer|min:1|max:31',
+            'force_action' => 'nullable|in:add,remove',
+            'leave_type' => [
+                'nullable',
+                'string',
+                'max:20',
+                function ($attribute, $value, $fail) {
+                    $allowedTypes = array_merge(
+                        ['personal', 'sick', 'hourly', 'annual'],
+                        \App\Models\LeaveType::where('is_active', true)
+                            ->pluck('code')
+                            ->toArray()
+                    );
+                    if (!in_array($value, $allowedTypes)) {
+                        $fail('無效的假別類型');
+                    }
+                },
+            ],
+        ]);
+
+        $schedule = Schedule::findOrFail($request->schedule_id);
+
+        // 檢查班表是否已確認（只有管理員可以編輯已確認的班表）
+        if ($schedule->is_confirmed && !Session::has('admin_id')) {
+            return response()->json([
+                'success' => false,
+                'message' => '班表已確認，只有管理員可以編輯',
+            ], 403);
+        }
+
+        // 篩選在職員工
+        $employees = Employee::whereIn('id', $request->employee_ids)
+            ->where('is_active', true)
+            ->get();
+
+        if ($employees->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'message' => '沒有有效的在職員工',
+            ], 400);
+        }
+
+        $records = [];
+
+        DB::transaction(function () use ($request, $schedule, $employees, &$records) {
+            foreach ($employees as $employee) {
+                foreach ($request->days as $day) {
+                    $record = ScheduleRecord::firstOrCreate(
+                        [
+                            'schedule_id' => $schedule->id,
+                            'employee_id' => $employee->id,
+                            'day' => $day,
+                        ],
+                        ['is_off' => false]
+                    );
+
+                    if ($request->has('force_action')) {
+                        $record->is_off = ($request->force_action === 'add');
+                        if ($record->is_off && $request->has('leave_type')) {
+                            $record->leave_type = $request->leave_type;
+                        } elseif (!$record->is_off) {
+                            $record->leave_type = null;
+                        }
+                        $record->save();
+                    } elseif ($request->has('leave_type')) {
+                        if ($record->is_off && $record->leave_type === $request->leave_type) {
+                            $record->is_off = false;
+                            $record->leave_type = null;
+                        } else {
+                            $record->is_off = true;
+                            $record->leave_type = $request->leave_type;
+                        }
+                        $record->save();
+                    } else {
+                        if ($record->is_off) {
+                            $record->leave_type = null;
+                        }
+                        $record->toggleOff();
+                    }
+
+                    $records[] = $record->toArray();
+                }
+            }
+        });
+
+        // 記錄操作日誌
+        $adminId = Session::get('admin_id');
+        ActivityLog::record(
+            ActivityLog::ACTION_SCHEDULE_UPDATED,
+            $adminId ? ActivityLog::USER_TYPE_ADMIN : ActivityLog::USER_TYPE_GUEST,
+            $adminId,
+            null,
+            $request->schedule_id,
+            [
+                'batch' => true,
+                'employee_ids' => $employees->pluck('id')->toArray(),
+                'days' => $request->days,
+                'force_action' => $request->force_action,
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'records' => $records,
         ]);
     }
 
