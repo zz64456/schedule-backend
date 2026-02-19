@@ -123,8 +123,9 @@ class EmployeeController extends Controller
      */
     public function destroy(Employee $employee): JsonResponse
     {
-        // 軟刪除：將 is_active 設為 false
+        // 軟刪除：將 is_active 設為 false，記錄離職日期
         $employee->is_active = false;
+        $employee->deactivated_at = now()->toDateString();
         $employee->save();
 
         // 記錄操作日誌

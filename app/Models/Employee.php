@@ -16,11 +16,13 @@ class Employee extends Model
         'name',
         'color',
         'is_active',
+        'deactivated_at',
         'sort_order',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'deactivated_at' => 'date',
     ];
 
     /**

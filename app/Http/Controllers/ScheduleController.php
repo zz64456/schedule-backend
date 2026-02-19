@@ -9,6 +9,7 @@ use App\Models\ScheduleHoliday;
 use App\Models\ScheduleRecord;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -30,13 +31,8 @@ class ScheduleController extends Controller
         // 載入公休日
         $schedule->load('holidays');
 
-        // 載入所有員工和他們的班表記錄
-        $employees = Employee::where('is_active', true)
-            ->with(['department', 'scheduleRecords' => function ($query) use ($schedule) {
-                $query->where('schedule_id', $schedule->id);
-            }])
-            ->get()
-            ->groupBy('department_id');
+        // 載入所有員工和他們的班表記錄（含有紀錄的離職員工）
+        $employees = $this->getEmployeesForSchedule($schedule);
 
         return response()->json([
             'success' => true,
@@ -75,6 +71,15 @@ class ScheduleController extends Controller
                 },
             ],
         ]);
+
+        // 檢查員工是否已離職
+        $employee = Employee::findOrFail($request->employee_id);
+        if (!$employee->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => '該員工已離職，無法編輯班表',
+            ], 403);
+        }
 
         $schedule = Schedule::findOrFail($request->schedule_id);
 
@@ -332,14 +337,10 @@ class ScheduleController extends Controller
             }
         }
 
-        // 載入員工資料
-        $employees = Employee::where('is_active', true)
-            ->with(['department', 'scheduleRecords' => function ($query) use ($schedule) {
-                $query->where('schedule_id', $schedule->id);
-            }])
-            ->orderBy('department_id')
-            ->orderBy('sort_order')
-            ->get();
+        // 載入員工資料（含有紀錄的離職員工）
+        $allEmployees = $this->getEmployeesForSchedule($schedule);
+        // 攤平分組結果為一維集合，保留排序
+        $employees = $allEmployees->flatten();
 
         $currentRow = 3;
         $currentDeptId = null;
@@ -352,8 +353,9 @@ class ScheduleController extends Controller
                 $currentDeptId = $employee->department_id;
             }
 
-            // 員工名稱
-            $sheet->setCellValue("A{$currentRow}", $employee->name);
+            // 員工名稱（離職員工標記）
+            $displayName = $employee->is_active ? $employee->name : $employee->name . ' (已離職)';
+            $sheet->setCellValue("A{$currentRow}", $displayName);
 
             // 填入休假日
             $offDays = $employee->scheduleRecords->where('is_off', true)->pluck('day')->toArray();
@@ -374,6 +376,39 @@ class ScheduleController extends Controller
         }
 
         return $spreadsheet;
+    }
+
+    /**
+     * 取得班表對應的所有員工（含該月在職的離職員工）
+     */
+    private function getEmployeesForSchedule(Schedule $schedule): Collection
+    {
+        $eagerLoad = ['department', 'scheduleRecords' => function ($query) use ($schedule) {
+            $query->where('schedule_id', $schedule->id);
+        }];
+
+        // 在職員工：全部顯示
+        $activeEmployees = Employee::where('is_active', true)
+            ->with($eagerLoad)
+            ->get();
+
+        // 離職員工：該月份仍在職者（deactivated_at >= 該月1號）
+        $westernYear = $schedule->year + 1911;
+        $monthStart = sprintf('%04d-%02d-01', $westernYear, $schedule->month);
+
+        $inactiveInMonth = Employee::where('is_active', false)
+            ->where('deactivated_at', '>=', $monthStart)
+            ->with($eagerLoad)
+            ->get();
+
+        // 合併後依部門分組，離職員工排在部門末尾
+        return $activeEmployees->concat($inactiveInMonth)
+            ->sortBy([
+                ['department_id', 'asc'],
+                ['is_active', 'desc'],  // 在職優先
+                ['sort_order', 'asc'],
+            ])
+            ->groupBy('department_id');
     }
 
     /**
