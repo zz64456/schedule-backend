@@ -1,0 +1,83 @@
+name: schedule-dev
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: schedule_db
+      MYSQL_USER: schedule
+      MYSQL_PASSWORD: ${SCHEDULE_DB_PASSWORD:-schedule_password}
+      MYSQL_ROOT_PASSWORD: ${SCHEDULE_DB_ROOT_PASSWORD:-root_password}
+      TZ: Asia/Taipei
+    ports:
+      - "${SCHEDULE_DB_PORT:-33060}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_NAME: "Schedule"
+      APP_ENV: local
+      APP_KEY: "base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+      APP_DEBUG: "true"
+      APP_URL: http://localhost:${SCHEDULE_API_PORT:-8080}
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: schedule_db
+      DB_USERNAME: schedule
+      DB_PASSWORD: ${SCHEDULE_DB_PASSWORD:-schedule_password}
+      SESSION_DRIVER: file
+      FRONTEND_URL: http://localhost:${SCHEDULE_FRONTEND_PORT:-5173}
+      AUTO_SEED: "true"
+      TZ: Asia/Taipei
+    volumes:
+      - .:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "${SCHEDULE_API_PORT:-8080}:80"
+    volumes:
+      - .:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../schedule-frontend
+      dockerfile: Dockerfile
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      VITE_API_BASE_URL: ""
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "${SCHEDULE_FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ../schedule-frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - nginx
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
+  backend_vendor:
+  frontend_node_modules:

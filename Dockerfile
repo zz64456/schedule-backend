@@ -15,3 +15,28 @@ RUN apt-get update \
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
+
+COPY composer.json composer.lock ./
+
+RUN composer install \
+        --no-interaction \
+        --prefer-dist \
+        --no-progress \
+        --no-scripts
+
+COPY . .
+
+RUN composer dump-autoload --optimize \
+    && mkdir -p \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+COPY docker/backend-entrypoint.sh /usr/local/bin/schedule-entrypoint
+RUN chmod +x /usr/local/bin/schedule-entrypoint
+
+ENTRYPOINT ["schedule-entrypoint"]
+CMD ["php-fpm"]

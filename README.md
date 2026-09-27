@@ -2,14 +2,68 @@
 
 以網頁為媒介，建立一個適合醫美診所的員工班表系統，透過符合需求和精心設計的UI設計，讓排班表、讀班表變得更輕鬆。
 
+## Docker 開發環境（建議）
+
+需求：Docker Desktop，以及彼此相鄰的 `schedule-backend/`、`schedule-frontend/` 目錄。
+
+```text
+ecume/
+├── schedule-backend/
+└── schedule-frontend/
+```
+
+第一次啟動或 Dockerfile/依賴變更後，在後端目錄執行：
+
+```bash
+cd schedule-backend
+docker compose up --build
+```
+
+一般啟動可使用：
+
+```bash
+docker compose up
+```
+
+服務位置：
+
+- 前端：http://localhost:5173
+- 後端 API：http://localhost:8080/api
+- MySQL：`127.0.0.1:33060`（database/user/password：`schedule_db` / `schedule` / `schedule_password`）
+
+首次建立空資料庫時會自動執行 migration 與 seeder；之後啟動只會套用尚未執行的 migration。預設管理員帳密為 `admin` / `password`。
+
+常用操作：
+
+```bash
+# 背景啟動
+docker compose up -d
+
+# 查看 log
+docker compose logs -f
+
+# 執行 Artisan 或測試
+docker compose exec backend php artisan migrate
+docker compose exec backend php artisan test
+
+# 停止容器（保留資料庫）
+docker compose down
+
+# 完全重建本機開發資料（會刪除 MySQL 資料）
+docker compose down -v
+docker compose up --build
+```
+
+如需避免本機 port 衝突，可在指令前覆寫 `SCHEDULE_FRONTEND_PORT`、`SCHEDULE_API_PORT` 或 `SCHEDULE_DB_PORT`。開發用資料庫密碼也可透過 `SCHEDULE_DB_PASSWORD` 與 `SCHEDULE_DB_ROOT_PASSWORD` 覆寫。
+
 ## 專案結構
 
-```
+```text
 ecume/
-├── backend/          # Laravel 後端 API
-├── frontend/         # Vue 3 前端
-├── docker/          # Docker 環境配置
-└── docker-compose.yml
+├── schedule-backend/       # Laravel API、Compose 與 Nginx 設定
+│   ├── docker/
+│   └── docker-compose.yml
+└── schedule-frontend/      # Vue 3 前端
 ```
 
 ## 技術棧
@@ -24,39 +78,6 @@ ecume/
 - Vite
 - Tailwind CSS
 - Axios
-
-## 快速開始
-
-### 1. 啟動 Docker 容器
-
-```bash
-docker-compose up -d
-```
-
-### 2. 安裝後端依賴並執行 Migration
-
-```bash
-# 進入 PHP 容器
-docker-compose exec php bash
-
-# 安裝依賴
-composer install
-
-# 執行 migration
-php artisan migrate
-
-# 執行 seeder（建立測試資料）
-php artisan db:seed
-```
-
-### 3. 安裝前端依賴並啟動開發服務器
-
-前端會自動透過 docker-compose 啟動，無需手動執行。
-
-### 4. 訪問應用
-
-- **前端開發服務器**: http://localhost:5173
-- **後端 API**: http://localhost:8080/api
 
 ## 預設測試帳號
 
@@ -142,8 +163,8 @@ php artisan db:seed
 
 - **Host**: localhost
 - **Port**: 33060
-- **Username**: root
-- **Password**: root_password
+- **Username**: schedule
+- **Password**: schedule_password
 - **Database**: schedule_db
 
 ## 開發說明
@@ -151,33 +172,24 @@ php artisan db:seed
 ### 後端開發
 
 ```bash
-# 進入後端目錄
-cd backend
-
 # 建立新的 migration
-php artisan make:migration create_xxx_table
+docker compose exec backend php artisan make:migration create_xxx_table
 
 # 建立新的 Model
-php artisan make:model ModelName
+docker compose exec backend php artisan make:model ModelName
 
 # 建立新的 Controller
-php artisan make:controller ControllerName
+docker compose exec backend php artisan make:controller ControllerName
 ```
 
 ### 前端開發
 
 ```bash
-# 進入前端目錄
-cd frontend
-
 # 安裝依賴
-npm install
+docker compose exec frontend npm install
 
-# 啟動開發服務器
-npm run dev
-
-# 建置生產版本
-npm run build
+# 建置 production bundle
+docker compose exec frontend npm run build
 ```
 
 ## API 文件
