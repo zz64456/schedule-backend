@@ -202,6 +202,7 @@ docker compose exec frontend npm run build
 ### 員工相關
 - `GET /api/employees` - 取得所有員工列表
 - `POST /api/employees/{employee}/select` - 記錄員工被選擇
+- `PUT /api/employees/{employee}` - 編輯員工姓名、部門、代表色與館別（管理員）
 
 ### 部門相關
 - `GET /api/departments` - 取得所有部門列表

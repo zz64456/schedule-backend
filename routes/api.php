@@ -5,7 +5,6 @@ use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\LeaveTypeController;
 use App\Http\Controllers\ScheduleController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -33,6 +32,7 @@ Route::prefix('employees')->group(function () {
     // 新增功能：管理員專用
     Route::get('/available-colors', [EmployeeController::class, 'getAvailableColors']);
     Route::post('/', [EmployeeController::class, 'store']);
+    Route::put('/{employee}', [EmployeeController::class, 'update']);
     Route::delete('/{employee}', [EmployeeController::class, 'destroy']);
 });
 

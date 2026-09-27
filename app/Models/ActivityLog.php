@@ -29,17 +29,26 @@ class ActivityLog extends Model
      * 操作類型常數
      */
     const ACTION_EMPLOYEE_SELECTED = 'employee_selected';
+
+    const ACTION_EMPLOYEE_UPDATED = 'employee_updated';
+
     const ACTION_SCHEDULE_UPDATED = 'schedule_updated';
+
     const ACTION_ADMIN_LOGIN = 'admin_login';
+
     const ACTION_SCHEDULE_CONFIRMED = 'schedule_confirmed';
+
     const ACTION_SCHEDULE_UNCONFIRMED = 'schedule_unconfirmed';
+
     const ACTION_SCHEDULE_EXPORTED = 'schedule_exported';
+
     const ACTION_ADMIN_LOGOUT = 'admin_logout';
 
     /**
      * 使用者類型常數
      */
     const USER_TYPE_GUEST = 'guest';
+
     const USER_TYPE_ADMIN = 'admin';
 
     /**

@@ -28,6 +28,7 @@ class EmployeeSeeder extends Seeder
 
         $colorIndex = 0;
         $employeeNumber = 1;
+        $branches = ['一館', '二館', '三館', '四館'];
 
         foreach ($departments as $department) {
             for ($sortOrder = 1; $sortOrder <= $employeesPerDepartment; $sortOrder++) {
@@ -37,6 +38,7 @@ class EmployeeSeeder extends Seeder
                     ['name' => $employeeName],
                     [
                         'department_id' => $department->id,
+                        'branch' => $branches[($employeeNumber - 1) % count($branches)],
                         'color' => $colors[$colorIndex],
                         'is_active' => true,
                         'sort_order' => $sortOrder,

@@ -13,6 +13,7 @@ class Employee extends Model
 
     protected $fillable = [
         'department_id',
+        'branch',
         'name',
         'color',
         'is_active',
